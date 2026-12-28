@@ -22,19 +22,24 @@ use Exception;
 
 class PayuniApi
 {
-    private $attributes = [];
-    public $encryptInfo, $merKey, $merIV, $apiUrl, $parameter, $curlUrl;
+    private $attributes  = [];
+    public  $encryptInfo;
+    public  $merKey;
+    public  $merIV;
+    public  $apiUrl;
+    public  $parameter;
+    public  $curlUrl;
     public function __construct(string $key, string $iv, string $type = '')
     {
         $this->encryptInfo = [];
-        $this->merKey = $key;
-        $this->merIV  = $iv;
-        $this->apiUrl = "api.payuni.com.tw/api/";
-        $prefix       = "https://";
+        $this->merKey      = $key;
+        $this->merIV       = $iv;
+        $this->apiUrl      = "api.payuni.com.tw/api/";
+        $prefix            = "https://";
         if ($type == 't') {
             $prefix .= "sandbox-";
         }
-        $this->apiUrl = $prefix . $this->apiUrl;
+        $this->apiUrl    = $prefix . $this->apiUrl;
         $this->parameter = [
             'MerID'       => '',
             'Version'     => '',
@@ -49,8 +54,9 @@ class PayuniApi
      */
     public function UniversalTrade(array $encryptInfo, string $tradeType, string $version = '1.0')
     {
-        $this->encryptInfo = $encryptInfo;
+        $this->encryptInfo          = $encryptInfo;
         $this->parameter['Version'] = $version;
+
         $contrast = [
             'upp'                  => 'upp',
             'atm'                  => 'atm',
@@ -69,6 +75,7 @@ class PayuniApi
             'trade_confirm_aftee'  => 'trade/common/confirm/aftee',
             'trade_refund_linepay' => 'trade/common/refund/linepay',
         ];
+
         $checkArr = $this->CheckParams();
         if ($checkArr['success']) {
             try {
@@ -182,16 +189,19 @@ class PayuniApi
                     throw new Exception('傳入參數需為陣列(Result must be an array)');
                 }
             }
-            if ("ERROR" == $resultArr['Status']) {
-                return ['success' => true, 'message' => $resultArr];
-            }
             if (isset($resultArr['EncryptInfo'])) {
                 if (isset($resultArr['HashInfo'])) {
                     $chkHash = $this->HashInfo($resultArr['EncryptInfo']);
                     if ($chkHash != $resultArr['HashInfo']) {
                         throw new Exception('Hash值比對失敗(Hash mismatch)');
                     }
+                    if ("ERROR" == $resultArr['Status']) {
+                        return ['success' => false, 'message' => []];
+                    }
                     $resultArr['EncryptInfo'] = $this->Decrypt($resultArr['EncryptInfo']);
+                    if (($resultArr['EncryptInfo']['MerID'] ?? '') != ($resultArr['MerID'] ?? '')) {
+                        throw new Exception('必要參數比對失敗(necessary parameters mismatch)');
+                    }
                     return ['success' => true, 'message' => $resultArr];
                 } else {
                     throw new Exception('缺少Hash資訊(missing HashInfo)');
@@ -244,7 +254,7 @@ class PayuniApi
         $this->parameter['EncryptInfo'] = $this->Encrypt();
         $this->parameter['HashInfo']    = $this->HashInfo($this->parameter['EncryptInfo']);
         $this->parameter['IsPlatForm']  = $isPlatForm;
-        $this->curlUrl = $this->apiUrl . $type;
+        $this->curlUrl                  = $this->apiUrl . $type;
     }
     /**
      * 前景呼叫
@@ -279,9 +289,9 @@ class PayuniApi
             CURLOPT_POST           => true,
             CURLOPT_POSTFIELDS     => $this->parameter,
         );
-        $ch = curl_init();
+        $ch          = curl_init();
         curl_setopt_array($ch, $curlOptions);
-        $result    = curl_exec($ch);
+        $result = curl_exec($ch);
         curl_close($ch);
 
         return $result;
@@ -292,7 +302,7 @@ class PayuniApi
      */
     private function Encrypt()
     {
-        $tag = '';
+        $tag       = '';
         $encrypted = openssl_encrypt(http_build_query($this->encryptInfo), 'aes-256-gcm', trim($this->merKey), 0, trim($this->merIV), $tag);
         return trim(bin2hex($encrypted . ':::' . base64_encode($tag)));
     }
@@ -302,7 +312,7 @@ class PayuniApi
     private function Decrypt(string $encryptStr = '')
     {
         list($encryptData, $tag) = explode(':::', hex2bin($encryptStr), 2);
-        $encryptInfo = openssl_decrypt($encryptData, 'aes-256-gcm', trim($this->merKey), 0, trim($this->merIV), base64_decode($tag));
+        $encryptInfo             = openssl_decrypt($encryptData, 'aes-256-gcm', trim($this->merKey), 0, trim($this->merIV), base64_decode($tag));
         parse_str($encryptInfo, $encryptArr);
         return $encryptArr;
     }
